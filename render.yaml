@@ -1,0 +1,67 @@
+# Render Blueprint — ReelCraft on Render (Dashboard → New → Blueprint → pick this repo).
+#
+#   reelcraft-api    API + Celery worker + beat in ONE container (deploy/start-single.sh), with a persistent
+#                    disk for SQLite and media. One container because Render web services and workers run
+#                    on separate machines and couldn't share the SQLite file or the files on disk.
+#   reelcraft-redis  Render Key Value (Redis): Celery broker + throttling cache.
+#   reelcraft-ui     Next.js UI (Docker, from the reelcraftappui repo).
+#
+# After the first deploy, set the two values marked `sync: false` (see README → Deploy to Render):
+#   reelcraft-api: CORS_ALLOWED_ORIGINS = the UI's URL
+#   reelcraft-ui:  NEXT_PUBLIC_API_URL  = the API's URL + /api/v1   (then redeploy the UI: it's baked in at build)
+services:
+  - type: keyvalue
+    name: reelcraft-redis
+    plan: free
+    ipAllowList: []          # only reachable from your Render services
+    maxmemoryPolicy: noeviction
+
+  - type: web
+    name: reelcraft-api
+    runtime: docker
+    # Video rendering needs memory: `standard` (2 GB) is recommended; `starter` (512 MB) handles images and
+    # short clips. Persistent disks need a paid instance type.
+    plan: standard
+    dockerfilePath: ./Dockerfile
+    dockerCommand: /app/deploy/start-single.sh
+    healthCheckPath: /healthz
+    disk:
+      name: reelcraft-data
+      mountPath: /data
+      sizeGB: 5
+    envVars:
+      - key: DJANGO_ENV
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: REDIS_URL
+        fromService: {type: keyvalue, name: reelcraft-redis, property: connectionString}
+      - key: DATA_DIR            # SQLite database + celerybeat schedule
+        value: /data
+      - key: MEDIA_ROOT          # uploads and outputs (local storage on the disk)
+        value: /data/media
+      - key: ALLOW_LOCAL_STORAGE
+        value: "true"
+      - key: GUNICORN_WORKERS
+        value: "2"
+      - key: WORKER_CONCURRENCY
+        value: "1"
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: AI_COPY_ENABLED
+        value: "false"
+      - key: ANTHROPIC_API_KEY   # only used when AI_COPY_ENABLED=true
+        sync: false
+      # ALLOWED_HOSTS and PUBLIC_API_BASE_URL come from Render's RENDER_EXTERNAL_HOSTNAME / RENDER_EXTERNAL_URL.
+
+  - type: web
+    name: reelcraft-ui
+    runtime: docker
+    plan: starter            # `free` works too but sleeps after 15 min idle (slow first load for reviewers)
+    repo: https://github.com/YOUR-ACCOUNT/reelcraftappui   # TODO: your UI repository
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: FE_ENV
+        value: production
+      - key: NEXT_PUBLIC_API_URL
+        sync: false

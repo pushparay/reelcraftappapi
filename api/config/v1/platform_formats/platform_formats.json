@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "defaults": {
+    "video_codec": {
+      "video": "h264",
+      "audio": "aac",
+      "audio_bitrate": "128k",
+      "fps": 30,
+      "pix_fmt": "yuv420p",
+      "faststart": true
+    },
+    "image": { "format": "jpeg", "quality": 90 }
+  },
+  "platforms": [
+    {
+      "key": "instagram",
+      "name": "Instagram",
+      "copy_rules": { "caption_max_chars": 2200, "hashtags_min": 5, "hashtags_max": 10, "title_max_chars": 0 },
+      "formats": [
+        {
+          "key": "feed_portrait",
+          "name": "Feed post (portrait)",
+          "width": 1080,
+          "height": 1350,
+          "aspect_ratio": "4:5",
+          "output_type": "both",
+          "allowed_input_kinds": ["image", "video", "url"],
+          "max_duration_s": 90,
+          "max_file_size_mb": 100,
+          "safe_area": { "top": 0.05, "bottom": 0.08, "left": 0.05, "right": 0.05 },
+          "recommended": true
+        },
+        {
+          "key": "feed_square",
+          "name": "Feed post (square)",
+          "width": 1080,
+          "height": 1080,
+          "aspect_ratio": "1:1",
+          "output_type": "both",
+          "allowed_input_kinds": ["image", "video", "url"],
+          "max_duration_s": 90,
+          "max_file_size_mb": 100,
+          "safe_area": { "top": 0.05, "bottom": 0.08, "left": 0.05, "right": 0.05 }
+        },
+        {
+          "key": "story_reel",
+          "name": "Story / Reel",
+          "width": 1080,
+          "height": 1920,
+          "aspect_ratio": "9:16",
+          "output_type": "both",
+          "allowed_input_kinds": ["image", "video", "url"],
+          "max_duration_s": 90,
+          "max_file_size_mb": 250,
+          "safe_area": { "top": 0.14, "bottom": 0.22, "left": 0.06, "right": 0.14 }
+        }
+      ]
+    },
+    {
+      "key": "tiktok",
+      "name": "TikTok",
+      "copy_rules": { "caption_max_chars": 2200, "hashtags_min": 3, "hashtags_max": 5, "title_max_chars": 0 },
+      "formats": [
+        {
+          "key": "video",
+          "name": "Video",
+          "width": 1080,
+          "height": 1920,
+          "aspect_ratio": "9:16",
+          "output_type": "video",
+          "allowed_input_kinds": ["video"],
+          "max_duration_s": 600,
+          "max_file_size_mb": 287,
+          "safe_area": { "top": 0.12, "bottom": 0.24, "left": 0.06, "right": 0.16 },
+          "recommended": true
+        },
+        {
+          "key": "photo",
+          "name": "Photo post",
+          "width": 1080,
+          "height": 1920,
+          "aspect_ratio": "9:16",
+          "output_type": "image",
+          "allowed_input_kinds": ["image", "url", "video"],
+          "max_duration_s": null,
+          "max_file_size_mb": 20,
+          "safe_area": { "top": 0.12, "bottom": 0.24, "left": 0.06, "right": 0.16 }
+        }
+      ]
+    },
+    {
+      "key": "youtube",
+      "name": "YouTube",
+      "copy_rules": { "caption_max_chars": 5000, "hashtags_min": 3, "hashtags_max": 5, "title_max_chars": 100 },
+      "formats": [
+        {
+          "key": "shorts",
+          "name": "Shorts",
+          "width": 1080,
+          "height": 1920,
+          "aspect_ratio": "9:16",
+          "output_type": "video",
+          "allowed_input_kinds": ["video"],
+          "max_duration_s": 180,
+          "max_file_size_mb": 256,
+          "safe_area": { "top": 0.12, "bottom": 0.22, "left": 0.06, "right": 0.14 },
+          "recommended": true
+        },
+        {
+          "key": "thumbnail",
+          "name": "Video thumbnail",
+          "width": 1280,
+          "height": 720,
+          "aspect_ratio": "16:9",
+          "output_type": "image",
+          "allowed_input_kinds": ["image", "url", "video"],
+          "max_duration_s": null,
+          "max_file_size_mb": 2,
+          "safe_area": { "top": 0.06, "bottom": 0.16, "left": 0.05, "right": 0.18 }
+        }
+      ]
+    }
+  ]
+}

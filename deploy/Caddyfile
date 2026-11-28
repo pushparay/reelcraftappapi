@@ -1,0 +1,41 @@
+# Caddy terminates TLS (automatic Let's Encrypt certificates; local CA for *.localhost) and proxies.
+(common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	# Never log query strings: signed file tokens live there.
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					delete token
+				}
+			}
+		}
+	}
+}
+
+{$API_DOMAIN} {
+	import common
+	request_body {
+		max_size 210MB
+	}
+	reverse_proxy api:8000 {
+		health_uri /healthz
+		transport http {
+			read_timeout 10m
+			write_timeout 10m
+		}
+	}
+}
+
+{$APP_DOMAIN} {
+	import common
+	reverse_proxy ui:3000
+}

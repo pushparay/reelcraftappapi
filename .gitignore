@@ -1,0 +1,13 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.env
+db.sqlite3
+/media/
+/tmp/
+/staticfiles/
+.pytest_cache/
+.coverage
+htmlcov/
+.DS_Store

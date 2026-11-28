@@ -1,0 +1,110 @@
+# Production on a single VM — the whole product with one command:
+#   Caddy (HTTPS) -> Next.js UI + gunicorn API, Celery worker + beat, Redis, Postgres.
+#
+#   cp .env.sample .env   # set DJANGO_ENV=production, SECRET_KEY, APP_DOMAIN, API_DOMAIN, POSTGRES_PASSWORD
+#   docker compose up -d --build
+#
+# Storage: with no AWS_STORAGE_BUCKET_NAME, files live on the shared `media` volume (ALLOW_LOCAL_STORAGE).
+# Set the AWS_* variables to use S3 instead. Set DATABASE_URL to use a managed database.
+# The UI is built from ../reelcraftappui (override with UI_CONTEXT); drop the `ui` service to host it on Vercel.
+x-app: &app
+  image: reelcraftappapi:latest
+  pull_policy: never  # built once by the api service, shared by worker and beat
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  environment: &app-env
+    DJANGO_ENV: production
+    SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+    DATABASE_URL: ${DATABASE_URL:-postgres://reelcraft:${POSTGRES_PASSWORD}@postgres:5432/reelcraft}
+    REDIS_URL: redis://redis:6379/0
+    JOB_DISPATCH_MODE: celery
+    LOG_FORMAT: json
+    ALLOWED_HOSTS: ${API_DOMAIN}
+    CORS_ALLOWED_ORIGINS: https://${APP_DOMAIN}
+    PUBLIC_API_BASE_URL: https://${API_DOMAIN}
+    ALLOW_LOCAL_STORAGE: "true"
+    MEDIA_ROOT: /app/media
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+  volumes:
+    - media:/app/media
+    - jobtmp:/app/tmp
+
+services:
+  api:
+    <<: *app
+    build: .
+    pull_policy: build
+    command: sh -c "python manage.py migrate --noinput && gunicorn reelcraftappapi.wsgi:application -c gunicorn.conf.py"
+    expose: ["8000"]
+
+  worker:
+    <<: *app
+    # Video rendering is CPU bound: concurrency ~= cores reserved for rendering.
+    command: celery -A reelcraftappapi worker --loglevel=INFO --concurrency=${WORKER_CONCURRENCY:-2} --max-tasks-per-child=50 -O fair
+    stop_grace_period: 6m  # let in-flight renders finish (acks_late re-delivers otherwise)
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A reelcraftappapi inspect ping -d celery@$$HOSTNAME --timeout 10 || exit 1"]
+      interval: 60s
+      timeout: 20s
+      start_period: 30s
+
+  beat:
+    <<: *app
+    command: celery -A reelcraftappapi beat --loglevel=INFO --schedule /app/tmp/celerybeat-schedule
+    healthcheck:
+      disable: true
+
+  ui:
+    build:
+      context: ${UI_CONTEXT:-../reelcraftappui}
+      args:
+        FE_ENV: production
+        NEXT_PUBLIC_API_URL: https://${API_DOMAIN}/api/v1
+        NEXT_PUBLIC_STORAGE_ORIGINS: ${NEXT_PUBLIC_STORAGE_ORIGINS:-https://*.amazonaws.com}
+    image: reelcraftappui:latest
+    restart: unless-stopped
+    expose: ["3000"]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: reelcraft
+      POSTGRES_USER: reelcraft
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reelcraft"]
+      interval: 10s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in .env}
+      APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+    depends_on: [api, ui]
+
+volumes:
+  pgdata:
+  redisdata:
+  caddydata:
+  media:
+  jobtmp:
